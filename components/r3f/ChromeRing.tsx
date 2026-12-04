@@ -29,12 +29,15 @@ import * as THREE from "three";
 const RING_RADIUS = 1; // size of the ring
 const TUBE_RADIUS = 0.32; // thickness of the ring (0.2 thin, 0.4 chunky)
 const TILT = 0.55; // how far the ring leans toward the viewer (radians)
-const SPIN_SPEED = 0.18; // slow turn around the ring's own axis
+const SPIN_SPEED = 0.18; // (unused: a ring turning flat looks identical)
+const IDLE_SPEED = 0.2; // constant slow turn, radians per second (0.2 = one turn every ~31 s)
 const MOUSE_LEAN = 0.35; // how far it leans toward the mouse (radians)
 const LEAN_EASE = 4; // how quickly it follows the mouse (higher = snappier)
 const ROUGHNESS = 0.02; // 0 = perfect mirror, 0.2 = brushed
 const REFLECTIONS = 1.0; // strength of the reflections
 const SCROLL_TURNS = 1; // full turns while the box opens (1 = one 360, 2 = two...)
+const FADE_AFTER_OPEN = 0.99; // the ring fades out once the box is this open (1 = fully)
+const FADE_SPEED = 3; // how fast it fades (higher = quicker)
 const END_FILL = 0.5; // ring size when the box is fully open (1 = fills it, 0.5 = half)
 const BODY_COLOR = "#ffffff"; // base colour of the metal (white = bright polished silver)
 // ---------------------------------------------------------------------------
@@ -55,7 +58,21 @@ type ChromeRingProps = {
    * false: the canvas simply fills the parent (fine for a box that never resizes).
    */
   fixedCanvas?: boolean;
+  /**
+   * Drive the ring yourself (e.g. from a GSAP timeline). Tween the numbers on
+   * this object; the ring reads them every frame, so React never re-renders.
+   *   spin    full turns around the vertical axis (1 = one 360)
+   *   x, y    offset from the middle of the visible window, -1..1 (1 = half a screen)
+   *   scale   size multiplier on top of the automatic fit (1 = normal)
+   *   opacity 0..1
+   * When given, it replaces the built-in spin-on-open and fade-after-open.
+   */
+  controls?: React.MutableRefObject<RingControls>;
+  /** Transparent canvas (no black behind the ring). Use it when the ring floats over page content */
+  transparent?: boolean;
 };
+
+export type RingControls = { spin: number; x: number; y: number; scale: number; opacity: number };
 
 /** The part of `el` that is actually visible: its clip-path inset(...) window, limited to the screen */
 function visibleRect(el: HTMLElement, r: DOMRect) {
@@ -72,12 +89,14 @@ function visibleRect(el: HTMLElement, r: DOMRect) {
       left += num(l, r.width);
     }
   }
-  // never fit to anything off-screen (e.g. a hero taller than the window)
-  left = Math.max(left, 0);
-  top = Math.max(top, 0);
-  right = Math.min(right, window.innerWidth);
-  bottom = Math.min(bottom, window.innerHeight);
-  return new DOMRect(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
+  // Never fit to more than one screen (e.g. a hero taller than the window), but keep
+  // the rect where it really is. Do NOT clip it to the screen: when the hero
+  // scrolls away the ring must keep its size and spin, not shrink or reverse.
+  const w = Math.min(right - left, window.innerWidth);
+  const h = Math.min(bottom - top, window.innerHeight);
+  const cx = (left + right) / 2;
+  const cy = (top + bottom) / 2;
+  return new DOMRect(cx - w / 2, cy - h / 2, Math.max(1, w), Math.max(1, h));
 }
 
 function Ring({
@@ -86,7 +105,9 @@ function Ring({
   boxRef,
   wrapRef,
   fixed,
+  controls,
 }: {
+  controls?: React.MutableRefObject<RingControls>;
   variant: Variant;
   fixed: boolean;
   interactive: boolean;
@@ -96,6 +117,9 @@ function Ring({
   const group = useRef<THREE.Group>(null);
   const mesh = useRef<THREE.Mesh>(null);
   const mouse = useRef({ x: 0, y: 0 });
+  const fade = useRef(1);
+  const scrollAngle = useRef(0); // the scroll-driven spin
+  const idleAngle = useRef(0); // the constant slow spin
 
   // mouse position across the whole window (the canvas itself is small)
   useEffect(() => {
@@ -141,11 +165,12 @@ function Ring({
       const wy = viewport.height / wr.height;
       const dx = br.left + br.width / 2 - (wr.left + wr.width / 2);
       const dy = br.top + br.height / 2 - (wr.top + wr.height / 2);
-      g.position.set(dx * wx, -dy * wy, 0);
+      const c = controls?.current;
+      g.position.set(dx * wx + (c ? c.x * viewport.width * 0.5 : 0), -dy * wy + (c ? c.y * viewport.height * 0.5 : 0), 0);
       // 1 in the small box, easing down to END_FILL as the box opens to full screen
       open = Math.min(1, (br.width * br.height) / (window.innerWidth * window.innerHeight));
       const fill = 1 + (END_FILL - 1) * open;
-      g.scale.setScalar(Math.max(0.0001, Math.min((br.height * wy) / 2.95, (br.width * wx) / 3.2) * fill));
+      g.scale.setScalar(Math.max(0.0001, Math.min((br.height * wy) / 2.95, (br.width * wx) / 3.2) * fill * (c ? c.scale : 1)));
     } else {
       g.scale.setScalar(Math.min(viewport.height / 2.95, viewport.width / 3.2));
     }
@@ -157,12 +182,27 @@ function Ring({
     g.rotation.x += (tx - g.rotation.x) * k;
     g.rotation.y += (ty - g.rotation.y) * k;
 
-    // turn 360 degrees as the box opens (tied to the clip-path / zoom progress)
-    const target = open * SCROLL_TURNS * Math.PI * 2;
-    m.rotation.y += (target - m.rotation.y) * (1 - Math.exp(-12 * dt));
+    const c = controls?.current;
+    if (c) {
+      // you are in charge: spin / opacity come from your timeline
+      scrollAngle.current += (c.spin * Math.PI * 2 - scrollAngle.current) * (1 - Math.exp(-12 * dt));
+      if (wrap) wrap.style.opacity = String(c.opacity < 0.003 ? 0 : c.opacity);
+    } else {
+      // built-in: fade out once the box is fully open
+      const fadeTarget = open >= FADE_AFTER_OPEN ? 0 : 1;
+      fade.current += (fadeTarget - fade.current) * (1 - Math.exp(-FADE_SPEED * dt));
+      if (wrap) wrap.style.opacity = String(fade.current < 0.003 ? 0 : fade.current);
 
-    // slow spin around the ring's own axis
-    if (interactive) m.rotation.z += SPIN_SPEED * dt;
+      // built-in: one 360 as the box opens
+      const target = open * SCROLL_TURNS * Math.PI * 2;
+      scrollAngle.current += (target - scrollAngle.current) * (1 - Math.exp(-12 * dt));
+    }
+
+    // constant slow turn around the ring's vertical axis, on top of the scroll spin.
+    // (Spinning a ring flat on its own centre axis would look like nothing, so it turns
+    // like a coin: you see the metal reflections sweep across it.)
+    if (interactive) idleAngle.current += IDLE_SPEED * dt;
+    m.rotation.y = scrollAngle.current + idleAngle.current;
   });
 
   return (
@@ -225,6 +265,8 @@ export default function ChromeRing({
   hdri,
   interactive = true,
   fixedCanvas = true,
+  controls,
+  transparent = false,
 }: ChromeRingProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLElement | null>(null);
@@ -267,9 +309,9 @@ export default function ChromeRing({
         frameloop={visible ? "always" : "never"}
         dpr={[1, fixedCanvas ? 1.5 : 1.75]}
         camera={{ position: [0, 0, 4.2], fov: 35 }}
-        gl={{ antialias: true, powerPreference: "high-performance" }}
+        gl={{ antialias: true, alpha: transparent, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
-          gl.setClearColor("#000000", 1);
+          gl.setClearColor("#000000", transparent ? 0 : 1);
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.1;
         }}
@@ -277,7 +319,7 @@ export default function ChromeRing({
       >
         <Suspense fallback={null}>
           {hdri ? <Environment files={hdri} /> : <Studio />}
-          <Ring variant={variant} interactive={interactive && motion} boxRef={box} wrapRef={wrap} fixed={fixedCanvas} />
+          <Ring variant={variant} interactive={interactive && motion} boxRef={box} wrapRef={wrap} fixed={fixedCanvas} controls={controls} />
         </Suspense>
       </Canvas>
     </div>
