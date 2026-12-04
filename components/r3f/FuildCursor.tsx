@@ -200,8 +200,7 @@ const displayFrag = /* glsl */ `
     vec2 uv = (floor(vUv * uDyeSize) + 0.5) / uDyeSize;
     float ink = texture2D(uDye, uv).r;
     if (ink < uThreshold) discard;
-    gl_FragColor = vec4(1.0, 1.0, 1.0, 1.0); // white color
-    // gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);    // black color
+    gl_FragColor = vec4(1.0, 1.0, 1.0, 1.0);
   }
 `;
 
@@ -374,13 +373,23 @@ function Fluid() {
     const m = mouse.current;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
+      // position relative to this canvas (which fills its parent, e.g. the hero)
+      const r = gl.domElement.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      if (x < 0 || y < 0 || x > r.width || y > r.height) {
+        // pointer is outside the parent: stop, and start a fresh stroke on return
+        m.seen = false;
+        m.moved = false;
+        return;
+      }
       if (!m.seen) {
-        m.px = e.clientX;
-        m.py = e.clientY;
+        m.px = x;
+        m.py = y;
         m.seen = true;
       }
-      m.x = e.clientX;
-      m.y = e.clientY;
+      m.x = x;
+      m.y = y;
       m.moved = true;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
@@ -390,7 +399,7 @@ function Fluid() {
       displayMat.dispose();
       pass.quad.geometry.dispose();
     };
-  }, [mats, displayMat, pass]);
+  }, [mats, displayMat, pass, gl]);
 
   useFrame(({ clock }, delta) => {
     const now = clock.elapsedTime;
@@ -547,6 +556,8 @@ type FluidCursorProps = {
 };
 
 export default function FluidCursor({ blend = "normal" }: FluidCursorProps) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
   // only on devices with a mouse/trackpad, and not for reduced-motion users
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -562,15 +573,29 @@ export default function FluidCursor({ blend = "normal" }: FluidCursorProps) {
     };
   }, []);
 
+  // the layer fills its parent (e.g. the hero): make sure the parent can hold it,
+  // and stop rendering whenever the parent is off screen
+  useEffect(() => {
+    const el = wrap.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0 });
+    io.observe(parent);
+    return () => io.disconnect();
+  }, [enabled]);
+
   if (!enabled) return null;
 
   return (
     <div
+      ref={wrap}
       aria-hidden
       style={{
-        position: "fixed",
+        position: "absolute",
         inset: 0,
-        zIndex: 9999,
+        zIndex: 50,
+        overflow: "hidden",
         pointerEvents: "none",
         mixBlendMode: blend,
       }}
@@ -581,6 +606,7 @@ export default function FluidCursor({ blend = "normal" }: FluidCursorProps) {
         dpr={[1, 2]}
         gl={{ alpha: true, antialias: false, powerPreference: "high-performance" }}
         // R3F turns pointer events back on for its wrapper; keep the page clickable
+        frameloop={inView ? "always" : "never"}
         style={{ pointerEvents: "none" }}
       >
         <Fluid />

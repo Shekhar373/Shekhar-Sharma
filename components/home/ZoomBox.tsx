@@ -78,14 +78,14 @@ const ZoomBox = () => {
         },
       }) 
       .to({}, { duration: 0.01 }) // stays fully visible
-      .to(ctrl.current, { opacity: 0, duration: 0.01, ease: "none" }); // then vanishes
+      .to(ctrl.current, { opacity: 0, duration: 0.03, ease: "expo.out" }); // then vanishes
   }, []);
 
 
   return (
     <>
       {/* the black clipped box: only the background + your text now */}
-      <div ref={boxRef} className="absolute inset-0 bg-black text-white">
+      <div ref={boxRef} className="absolute z-[60] inset-0 bg-black text-white">
        
       </div>
 

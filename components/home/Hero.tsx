@@ -5,9 +5,10 @@ import FluidCursor from "../r3f/FuildCursor";
 const Hero = () => {
   return (
     <div className="hero h-screen w-full flex flex-col gap-5 p-5 lg:p-10 bg-white">
+      <FluidCursor blend="difference" />
       <div className="text-[10vw] leading-[8vw] tracking-tighter font-black pt-[6vh]">
         <h1>CREATIVE</h1>
-        <h1 className="pl-[10vw]">DEVELOPER</h1>
+        <h1 className="pl-[25vw]">DEVELOPER</h1>
         <div className="flex gap-5 items-center">
           <h1 className="pl-[17vw]">FOR </h1>
           {/* <div className="h-20 w-45 bg-black"> */}
