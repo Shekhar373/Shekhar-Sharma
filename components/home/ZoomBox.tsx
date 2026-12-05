@@ -5,7 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/all";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import ChromeRing, { type RingControls } from "./ChromeRing";
+import ChromeRing, { type RingControls } from "../r3f/ChromeRing";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
