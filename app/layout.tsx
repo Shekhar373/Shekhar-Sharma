@@ -4,6 +4,7 @@ import "./globals.css";
 import Navbar from "@/components/common/Navbar";
 import FluidCursor from "@/components/r3f/FuildCursor";
 import SmothScroller from "@/components/common/SmothScroller";
+import CursorFollow from "@/components/r3f/CursorFollow";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <Navbar />
-        
+        <CursorFollow />
         <SmothScroller>{children}</SmothScroller>
       </body>
     </html>

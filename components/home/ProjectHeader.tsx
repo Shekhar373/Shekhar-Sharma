@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { ScrollTrigger, SplitText } from "gsap/all";
 import React, { useRef } from "react";
 
-const Projects = () => {
+const ProjectHeader = () => {
   const textRef = useRef(null);
 
   gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -71,4 +71,4 @@ useGSAP(() => {
   );
 };
 
-export default Projects;
+export default ProjectHeader;

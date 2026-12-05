@@ -2,10 +2,10 @@
 
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ScrollTrigger  } from "gsap/all";
+import { ScrollTrigger } from "gsap/all";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import ChromeRing, { type RingControls } from "../r3f/ChromeRing";
+import ChromeRing, { type RingControls } from "./ChromeRing";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
@@ -76,18 +76,18 @@ const ZoomBox = () => {
           end: "bottom top",
           scrub: true,
         },
-      }) 
+      })
       .to({}, { duration: 0.01 }) // stays fully visible
       .to(ctrl.current, { opacity: 0, duration: 0.03, ease: "expo.out" }); // then vanishes
   }, []);
 
-
   return (
     <>
       {/* the black clipped box: only the background + your text now */}
-      <div ref={boxRef} className="absolute z-[60] inset-0 bg-black text-white">
-       
-      </div>
+      <div
+        ref={boxRef}
+        className="absolute z-[60] inset-0 bg-black text-white"
+      ></div>
 
       {/* the ring floats above everything. In a portal so the pinned hero can't affect it */}
       {mounted &&
