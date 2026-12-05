@@ -2,7 +2,8 @@ import React from "react";
 
 const AboutText = () => {
   return (
-    <div className="h-screen w-full p-10 mt-[30vh]">
+    <div className="h-[140vh] flex items-center">
+      <div className="h-screen w-full p-10">
       <div className="h-1/2 w-full flex">
         <div className="h-full w-1/4">
           <h1 className="font-mono text-lg text-zinc-500">About</h1>
@@ -41,6 +42,7 @@ const AboutText = () => {
             <h1 className="text-zinc-500 text-sm">Awards & Mentions</h1>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
